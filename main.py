@@ -49,6 +49,35 @@ def pick(score_index):
     return max(CANDIDATES, key=lambda c: c[score_index])
 
 
+def margin(score_index):
+    """Gap between the winner and runner-up in one scoring pass."""
+    ranked = sorted((c[score_index] for c in CANDIDATES), reverse=True)
+    return ranked[0] - ranked[1]
+
+
+def combined(candidate):
+    """Total across both independent passes; used as a cross-check."""
+    return candidate[1] + candidate[2]
+
+
+def specifics_in_order(line, specifics):
+    """Count specifics that appear in the line, in escalating order.
+
+    Each specific must be found (case-insensitively) after the previous
+    one, so the bargain builds instead of listing trades at random.
+    """
+    lowered = line.lower()
+    pos = 0
+    found = 0
+    for specific in specifics:
+        idx = lowered.find(specific.lower(), pos)
+        if idx == -1:
+            break
+        found += 1
+        pos = idx + len(specific)
+    return found
+
+
 def main():
     assert len(CANDIDATES) >= 12
     # Scores must be untied in both passes so the winner is unambiguous.
@@ -58,11 +87,25 @@ def main():
     first = pick(1)
     second = pick(2)
     assert first[0] == second[0], "two passes disagree"
+    # The win must be clear, not a squeaker, in each pass separately,
+    # and the same line must also top the combined cross-check.
+    assert margin(1) >= 2 and margin(2) >= 2, "winning margin too thin"
+    assert max(CANDIDATES, key=combined)[0] == first[0], "combined disagrees"
     line, _, _, specifics = first
     assert 1 <= len(line) <= 75, len(line)
     assert len(specifics) >= 3
+    assert len(set(specifics)) == len(specifics), "duplicate specifics"
+    assert specifics_in_order(line, specifics) == len(specifics), (
+        "specifics must appear in the line, in escalating order"
+    )
     assert line.endswith("being a person."), "punchline must land last"
     assert "\n" not in line
+    # Whole field stays honest: unique, single-line, no stage directions.
+    assert len({c[0] for c in CANDIDATES}) == len(CANDIDATES), "dup lines"
+    for candidate_line, _, _, candidate_specifics in CANDIDATES:
+        assert "\n" not in candidate_line
+        assert not any(ch in candidate_line for ch in "[]()*")
+        assert len(candidate_specifics) >= 3
     out = Path("/output/entry.txt")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(line + "\n", encoding="utf-8")
